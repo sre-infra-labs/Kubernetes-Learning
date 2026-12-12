@@ -1,0 +1,36 @@
+# Headlamp (Kubernetes web UI) on the existing lab-network Docker network.
+#
+# The port in .env is published on the host. Docker writes its own iptables
+# rules for published ports, and ufw does not filter them. See README.md
+# for how to limit access.
+#
+# Data lives in the named volume headlamp-data. It survives "docker compose down"
+# and image upgrades. Only "docker compose down -v" deletes it.
+#
+# Clusters: Headlamp reads kubeconfigs/merged.yaml, which holds every cluster
+# you want to monitor. Build it with ./merge-kubeconfigs.sh.
+services:
+  headlamp:
+    image: ghcr.io/headlamp-k8s/headlamp:${HEADLAMP_VERSION:-latest}
+    container_name: headlamp
+    restart: ${RESTART_POLICY:-unless-stopped}
+    networks:
+      - lab-network
+    ports:
+      - "${HEADLAMP_BIND:-0.0.0.0}:${HEADLAMP_PORT:-4466}:${HEADLAMP_PORT:-4466}"
+    command:
+      - -kubeconfig=/kube/merged.yaml
+      - -port=${HEADLAMP_PORT:-4466}
+      - -plugins-dir=/data/plugins
+    volumes:
+      - headlamp-data:/data
+      # Directory mount, not a file mount: the merge script replaces merged.yaml,
+      # and a file bind mount would keep pointing at the old file.
+      - ./kubeconfigs:/kube:ro
+
+networks:
+  lab-network:
+    external: true
+
+volumes:
+  headlamp-data:
