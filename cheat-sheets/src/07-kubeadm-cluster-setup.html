@@ -1,0 +1,62 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>kubeadm cluster setup</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #ffffff; font-family: 'DejaVu Sans', Arial, sans-serif;
+       color: #1d2330; width: 1600px; }
+header { background: #326ce5; color: #fff; padding: 26px 40px 22px; }
+header h1 { margin: 0; font-size: 36px; letter-spacing: .3px; }
+header p { margin: 6px 0 0; font-size: 16px; opacity: .92; }
+main { padding: 26px 40px 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+.card { border: 1px solid #d7dde8; border-radius: 10px; padding: 16px 18px 14px;
+        break-inside: avoid; background: #fbfcfe; }
+.card.wide { grid-column: 1 / -1; }
+.card h2 { margin: 0 0 10px; font-size: 19px; color: #326ce5; }
+.row { display: flex; gap: 12px; align-items: flex-start; padding: 4px 0;
+       border-bottom: 1px dotted #e1e6ef; }
+.row:last-child { border-bottom: none; }
+.row code { flex: 0 0 auto; max-width: 62%; white-space: pre-wrap; word-break: break-word; }
+.row span { font-size: 14px; line-height: 1.35; padding-top: 2px; }
+code { font-family: 'DejaVu Sans Mono', monospace; font-size: 13px; background: #eef2fa;
+       color: #1b3a7a; padding: 2px 6px; border-radius: 4px; }
+pre { background: #0f1b33; color: #e6edf9; padding: 12px 14px; border-radius: 8px;
+      font-size: 13px; line-height: 1.45; margin: 6px 0 0; white-space: pre-wrap; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; background: #eef2fa; color: #1b3a7a; padding: 6px 8px; }
+td { padding: 6px 8px; border-top: 1px solid #e1e6ef; vertical-align: top; line-height: 1.35; }
+td code { font-size: 12.5px; }
+p.note { margin: 6px 0 0; font-size: 14px; line-height: 1.4; }
+.tag { display: inline-block; font-size: 12px; background: #fff4d6; color: #7a5300;
+       padding: 2px 8px; border-radius: 10px; margin-right: 6px; }
+footer { padding: 6px 40px 18px; font-size: 12px; color: #6b7587; }
+</style></head>
+<body>
+<header><h1>kubeadm cluster setup</h1><p>From bare VMs to a working cluster (from the lab notes)</p></header>
+<main>
+<section class="card"><h2>On every node</h2><div class="row"><code>sudo /cka/setup-container.sh</code><span>Install the container runtime (containerd)</span></div>
+<div class="row"><code>sudo /cka/setup-kubetools.sh</code><span>Install kubelet, kubeadm and kubectl, hold versions, disable swap</span></div></section>
+<section class="card"><h2>On the control node</h2><div class="row"><code>sudo kubeadm init</code><span>Create the control plane</span></div>
+<div class="row"><code>mkdir -p ~/.kube</code><span>Client config folder</span></div>
+<div class="row"><code>sudo cp -i /etc/kubernetes/admin.conf ~/.kube/config</code><span>Admin kubeconfig</span></div>
+<div class="row"><code>sudo chown $(id -u):$(id -g) ~/.kube/config</code><span>Give your user ownership</span></div>
+<div class="row"><code>kubectl apply -f &lt;calico.yaml&gt;</code><span>Install the pod network (CNI). Nodes stay NotReady until this runs</span></div></section>
+<section class="card"><h2>Join worker nodes</h2><pre># on the control node, print a fresh join command
+sudo kubeadm token create --print-join-command
+
+# on each worker
+sudo kubeadm join &lt;control-ip&gt;:6443 --token ... --discovery-token-ca-cert-hash sha256:...</pre></section>
+<section class="card"><h2>Verify</h2><div class="row"><code>kubectl get nodes -o wide</code><span>All nodes Ready</span></div>
+<div class="row"><code>kubectl get pods -n kube-system</code><span>Control plane, CoreDNS and calico-node all Running</span></div>
+<div class="row"><code>kubectl cluster-info</code><span>API server and DNS endpoints</span></div>
+<div class="row"><code>kubeadm version / kubectl version</code><span>Versions match on every node</span></div></section>
+<section class="card"><h2>Version check before upgrading</h2><div class="row"><code>kubeadm upgrade plan</code><span>Which versions the control plane can move to</span></div>
+<div class="row"><code>apt-mark showhold</code><span>Shows held kubelet, kubeadm and kubectl packages</span></div></section>
+<section class="card"><h2>Reset a node (lab only)</h2><pre>sudo kubeadm reset
+sudo rm -rf /etc/cni/net.d ~/.kube</pre>
+<p class="note">Deletes the node's cluster state. Run it on the node you want to rebuild.</p></section>
+<section class="card"><h2>Services on each node</h2><div class="row"><code>systemctl status containerd</code><span>Container runtime running?</span></div>
+<div class="row"><code>systemctl status kubelet</code><span>Node agent running?</span></div>
+<div class="row"><code>journalctl -u kubelet -f</code><span>Live kubelet log</span></div></section>
+</main>
+<footer>Kubernetes-Learning cheat sheets · kubectl commands assume your context points at the right cluster</footer>
+</body></html>

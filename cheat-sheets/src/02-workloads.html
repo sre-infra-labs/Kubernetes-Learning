@@ -1,0 +1,79 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Workloads</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #ffffff; font-family: 'DejaVu Sans', Arial, sans-serif;
+       color: #1d2330; width: 1600px; }
+header { background: #326ce5; color: #fff; padding: 26px 40px 22px; }
+header h1 { margin: 0; font-size: 36px; letter-spacing: .3px; }
+header p { margin: 6px 0 0; font-size: 16px; opacity: .92; }
+main { padding: 26px 40px 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+.card { border: 1px solid #d7dde8; border-radius: 10px; padding: 16px 18px 14px;
+        break-inside: avoid; background: #fbfcfe; }
+.card.wide { grid-column: 1 / -1; }
+.card h2 { margin: 0 0 10px; font-size: 19px; color: #326ce5; }
+.row { display: flex; gap: 12px; align-items: flex-start; padding: 4px 0;
+       border-bottom: 1px dotted #e1e6ef; }
+.row:last-child { border-bottom: none; }
+.row code { flex: 0 0 auto; max-width: 62%; white-space: pre-wrap; word-break: break-word; }
+.row span { font-size: 14px; line-height: 1.35; padding-top: 2px; }
+code { font-family: 'DejaVu Sans Mono', monospace; font-size: 13px; background: #eef2fa;
+       color: #1b3a7a; padding: 2px 6px; border-radius: 4px; }
+pre { background: #0f1b33; color: #e6edf9; padding: 12px 14px; border-radius: 8px;
+      font-size: 13px; line-height: 1.45; margin: 6px 0 0; white-space: pre-wrap; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; background: #eef2fa; color: #1b3a7a; padding: 6px 8px; }
+td { padding: 6px 8px; border-top: 1px solid #e1e6ef; vertical-align: top; line-height: 1.35; }
+td code { font-size: 12.5px; }
+p.note { margin: 6px 0 0; font-size: 14px; line-height: 1.4; }
+.tag { display: inline-block; font-size: 12px; background: #fff4d6; color: #7a5300;
+       padding: 2px 8px; border-radius: 10px; margin-right: 6px; }
+footer { padding: 6px 40px 18px; font-size: 12px; color: #6b7587; }
+</style></head>
+<body>
+<header><h1>Workloads</h1><p>Which object runs your containers, and when to use it</p></header>
+<main>
+<section class="card wide"><h2>Choose the right object</h2><table><tr><th>Object</th><th>Use it when</th><th>Pods run on</th></tr><tr><td>Pod</td><td>Testing only. Nothing recreates it if it dies</td><td>One node you don't choose</td></tr><tr><td>Deployment</td><td>Stateless app: web server, API. Rolling updates and rollback</td><td>Any node with room</td></tr><tr><td>DaemonSet</td><td>One copy per node: log agents, node monitoring, CNI agents</td><td>Every node (or matching nodes)</td></tr><tr><td>StatefulSet</td><td>Stable names and storage per pod: databases, queues</td><td>Any node, in order (db-0, db-1)</td></tr><tr><td>Job</td><td>Run to completion once: a migration, a batch run</td><td>Any node, until completions are done</td></tr><tr><td>CronJob</td><td>Run a Job on a schedule</td><td>Any node, at each scheduled time</td></tr></table></section>
+<section class="card"><h2>Deployment (manifest)</h2><pre>apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 3
+  selector:
+    matchLabels: {app: web}
+  strategy:
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  template:
+    metadata:
+      labels: {app: web}
+    spec:
+      containers:
+      - name: web
+        image: nginx:1.27
+        ports: [{containerPort: 80}]</pre></section>
+<section class="card"><h2>Pod health</h2><div class="row"><code>livenessProbe</code><span>Fails → container is restarted</span></div>
+<div class="row"><code>readinessProbe</code><span>Fails → pod is removed from Service endpoints (no restart)</span></div>
+<div class="row"><code>startupProbe</code><span>Holds off the other probes until a slow app has started</span></div>
+<div class="row"><code>resources.requests</code><span>What the scheduler reserves for the pod</span></div>
+<div class="row"><code>resources.limits</code><span>Hard cap. Memory over the limit → OOMKilled</span></div></section>
+<section class="card"><h2>Deployment operations</h2><div class="row"><code>kubectl create deploy web --image=nginx --replicas=3</code><span>Create</span></div>
+<div class="row"><code>kubectl scale deploy web --replicas=5</code><span>Scale</span></div>
+<div class="row"><code>kubectl set image deploy/web web=nginx:1.27</code><span>Rolling update</span></div>
+<div class="row"><code>kubectl rollout undo deploy/web</code><span>Roll back</span></div>
+<div class="row"><code>kubectl get rs -l app=web</code><span>See the ReplicaSets it manages</span></div></section>
+<section class="card"><h2>Jobs and CronJobs</h2><div class="row"><code>completions / parallelism</code><span>How many successful runs / how many at once</span></div>
+<div class="row"><code>backoffLimit</code><span>Retries before the Job is marked failed</span></div>
+<div class="row"><code>restartPolicy: Never | OnFailure</code><span>Required for Jobs (Always is not allowed)</span></div>
+<div class="row"><code>schedule: "0 2 * * *"</code><span>CronJob: daily at 02:00 (standard cron format)</span></div>
+<div class="row"><code>concurrencyPolicy: Forbid</code><span>Skip a run if the last one is still going</span></div></section>
+<section class="card"><h2>Quick Job and CronJob</h2><pre>kubectl create job hello --image=busybox:1.36 -- echo hi
+kubectl create cronjob backup --image=busybox:1.36 \
+  --schedule="0 2 * * *" -- date
+kubectl get jobs,cronjobs</pre></section>
+<section class="card"><h2>DaemonSet notes</h2><div class="row"><code>kubectl get ds -A</code><span>Check desired vs ready counts</span></div>
+<div class="row"><code>tolerations</code><span>Lets it run on tainted nodes, such as the control plane</span></div>
+<div class="row"><code>nodeSelector</code><span>Limits it to a set of nodes</span></div></section>
+</main>
+<footer>Kubernetes-Learning cheat sheets · kubectl commands assume your context points at the right cluster</footer>
+</body></html>

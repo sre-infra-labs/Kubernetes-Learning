@@ -13,6 +13,12 @@ services:
   headlamp:
     image: ghcr.io/headlamp-k8s/headlamp:${HEADLAMP_VERSION:-latest}
     container_name: headlamp
+    # Run as the host user that owns kubeconfigs/merged.yaml (mode 600).
+    # Without this, Headlamp's uid 100 gets "permission denied" and shows no clusters.
+    # Change 1000:1000 to the output of `id -u`:`id -g` if your user differs.
+    user: "1000:1000"
+    environment:
+      - HOME=/data   # uid 1000 has no home directory in the image; keep Headlamp's config in the volume
     restart: ${RESTART_POLICY:-unless-stopped}
     networks:
       - lab-network

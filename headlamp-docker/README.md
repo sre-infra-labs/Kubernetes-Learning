@@ -1,30 +1,124 @@
 # Headlamp (Docker)
 
-This Compose setup runs Headlamp (Kubernetes web UI) on Ryzen 9, attached to the existing `lab-network` Docker network. Headlamp can manage clusters on kvm, AWS, Azure and GCP.
+Runs the Headlamp Kubernetes web UI in a container on Ryzen 9. It can manage several clusters at once, for example the kubeadm cluster on the KVM VMs (`kubecontrol`) and minikube on Ryzen 9.
 
-## Deploy
+## How it fits together
 
-Run these commands from this `headlamp-docker/` directory.
+- `kubeconfigs/src/`: one kubeconfig file per cluster. You copy these in. They are never committed to git.
+- `merge-kubeconfigs.sh`: combines them into `kubeconfigs/merged.yaml`, which Headlamp reads.
+- `compose.yml`: runs Headlamp on the existing `lab-network` Docker network.
+- The container runs as your user (uid 1000 by default) so it can read `merged.yaml`, which is mode `600`.
 
-```bash
-cp .env.example .env
-nano .env                      # port, bind address, restart policy, image tag
+## Prerequisites
 
-# 1. Copy each kubeconfig into kubeconfigs/src/ (one file per cluster)
-scp saanvi@<kubecontrol-ip>:.kube/config kubeconfigs/src/kvm.yaml
+- Docker and Docker Compose on Ryzen 9.
+- The external network `lab-network`. Check with `docker network ls | grep lab-network`. If it is missing, create it with `docker network create lab-network`.
+- `kubectl` on Ryzen 9. Needed to export the minikube kubeconfig.
+- minikube, if you want to manage it.
+- Network access from Ryzen 9 to each cluster's API server, for example `https://<api-ip>:6443`.
 
-# 2. Merge them, then start the containers
-./merge-kubeconfigs.sh
-docker compose up -d
-```
+## Setup from scratch
 
-- Headlamp: `http://<ryzen9-lan-ip>:<HEADLAMP_PORT>` (default `4466`)
+Run these commands from the `headlamp-docker/` folder. The folder name must be `headlamp-docker`, because the volume name is based on it.
+
+1. **Create your settings file.**
+
+   ```bash
+   cp .env.example .env
+   nano .env          # restart policy, image tag, port, bind address
+   ```
+
+2. **Check your user IDs and match them in `compose.yml`.**
+
+   ```bash
+   id -u; id -g
+   ```
+
+   The default is `user: "1000:1000"`. If your numbers differ, edit `user:` in `compose.yml` to match.
+
+3. **Create the data volume owned by that user.** Do this before the first start.
+
+   ```bash
+   docker run --rm -v headlamp-docker_headlamp-data:/data alpine chown -R 1000:1000 /data
+   ```
+
+   Use the same numbers as step 2. Docker creates the volume if it does not exist. The volume is empty at this point, so changing its owner is safe.
+
+4. **Copy the admin kubeconfig from the kubeadm control plane.**
+
+   ```bash
+   scp <user>@192.168.100.57:.kube/config kubeconfigs/src/kube-config-kubecontrol.yaml
+   ```
+
+   The file's `server:` address should be `https://192.168.100.57:6443`, the host-only address of kubecontrol. Check it with `grep server: kubeconfigs/src/kube-config-kubecontrol.yaml`. Step 9 checks that the container can reach it.
+
+5. **(Optional) Export the minikube kubeconfig.** Skip this if you don't use minikube.
+
+   ```bash
+   minikube start     # only if it is stopped
+   kubectl config view --minify --flatten --context minikube > kubeconfigs/src/kube-config-minikube.yaml
+   ```
+
+   `--flatten` embeds the certificates, so the file does not depend on `~/.minikube/`.
+
+6. **Merge the kubeconfigs and start the container.**
+
+   ```bash
+   ./merge-kubeconfigs.sh
+   docker compose up -d
+   ```
+
+7. **(Only if you use minikube) Connect the container to the `minikube` network.**
+
+   ```bash
+   docker network connect minikube headlamp
+   ```
+
+   minikube runs on its own Docker network. Its API at `192.168.49.2:8443` cannot be reached from `lab-network`. This connection is lost whenever the container is recreated. See [Minikube notes](#minikube-notes).
+
+8. **Open Headlamp** at `http://<ryzen9-lan-ip>:4466`. Use your `HEADLAMP_PORT` if you changed it. Every cluster from `merged.yaml` should appear.
+
+9. **Verify.**
+
+   ```bash
+   # Expect one "Proxy setup" line per cluster and no "level":"error" lines
+   docker logs headlamp 2>&1 | grep -E 'Proxy setup|"level":"error"'
+
+   # Check the kubeadm API from the lab network
+   docker run --rm --network lab-network curlimages/curl -sk https://<api-ip>:6443/version
+
+   # Check minikube from its network (only if you use it)
+   docker run --rm --network minikube curlimages/curl -sk https://192.168.49.2:8443/version
+   ```
+
+   Each API check should return the Kubernetes version as JSON.
 
 ## Add or change a cluster
 
-Copy its kubeconfig into `kubeconfigs/src/`, then run `./merge-kubeconfigs.sh` and `docker compose restart headlamp`.
+1. Copy its kubeconfig into `kubeconfigs/src/`. Give each file its own name.
+2. Run `./merge-kubeconfigs.sh`.
+3. Run `docker compose restart headlamp`.
+4. If the cluster runs on a Docker network, connect the container to that network, as in step 7.
 
-Give each cluster a unique context name. Two clusters with the same name, such as `kubernetes-admin@kubernetes`, overwrite each other in the merged file.
+If you rebuild a cluster, its admin kubeconfig changes. Delete the old file from `kubeconfigs/src/`, copy the new one in, then run the merge script and restart Headlamp. Otherwise two files define the same context name and one overwrites the other.
+
+Each cluster needs a unique context name. Two clusters with the same name, such as `kubernetes-admin@kubernetes`, overwrite each other in the merged file. The kubeadm admin context is `kubernetes-admin@kubernetes`. The minikube context is `minikube`.
+
+## Minikube notes
+
+- minikube's network is `minikube` (`192.168.49.0/24`). Its API is at `192.168.49.2:8443`.
+- The connection from step 7 is not in `compose.yml`. Run `docker network connect minikube headlamp` again after `docker compose down`, after `docker compose up -d` recreates the container, or after any reboot that recreates it.
+- If minikube is stopped, its cluster is unavailable in Headlamp until you run `minikube start`.
+- If you run `minikube delete` and then `minikube start`, the IP address and certificates can change. Repeat steps 5 and 6, then step 7.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| Logs show `open /kube/merged.yaml: permission denied`, and no clusters appear | The container user does not match the owner of `merged.yaml`. | Compare `docker exec headlamp id` with `ls -ln kubeconfigs/merged.yaml`. Fix `user:` in `compose.yml` and the volume owner (step 3). Keep `merged.yaml` at mode `600`. Do not make it world-readable. |
+| Logs show `mkdir /.config: permission denied` | The container has no writable home directory. | `compose.yml` must set `HOME=/data`. |
+| UI shows `Failed to get authentication information: Request timed-out`, or logs show `proxy error: dial tcp ...: i/o timeout` | Headlamp cannot reach that cluster's API. | Run the API check from step 9 for that cluster. For minikube, check step 7. For kubeadm, check that Ryzen 9 can route to the `server:` address. |
+| Merge script warns about `exec:` auth plugins | The container has no cloud CLIs, so the plugin cannot run. | Use a token or certificate-based kubeconfig for that cluster. |
 
 ## Cloud clusters
 
@@ -32,8 +126,8 @@ The container has no `aws`, `az` or `gcloud` CLI. Kubeconfigs that use an `exec:
 
 ## Ports, restart policy and upgrades
 
-- Change the port, `RESTART_POLICY` or image tag in `headlamp-docker/.env`, then run `docker compose up -d`.
-- Upgrade: `docker compose pull && docker compose up -d`.
+- Change the port, `RESTART_POLICY` or image tag in `.env`, then run `docker compose up -d`.
+- Upgrade: `docker compose pull && docker compose up -d`. Then repeat step 7 if you use minikube.
 - Stop: `docker compose down`. This keeps the data volume. Do not add `-v`, which deletes it.
 
 ## Backup the data
@@ -59,9 +153,3 @@ Limit it in one of two ways:
   ```
 
   These rules are lost on reboot. Use `iptables-persistent` or a systemd unit to make them permanent.
-
-Check that the container can reach the cluster API. Replace the placeholder with your API server address:
-
-```bash
-docker run --rm --network lab-network curlimages/curl -sk https://<api-ip>:6443/version
-```

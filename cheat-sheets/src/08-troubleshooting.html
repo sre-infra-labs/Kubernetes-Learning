@@ -1,0 +1,54 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Troubleshooting pods and nodes</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #ffffff; font-family: 'DejaVu Sans', Arial, sans-serif;
+       color: #1d2330; width: 1600px; }
+header { background: #326ce5; color: #fff; padding: 26px 40px 22px; }
+header h1 { margin: 0; font-size: 36px; letter-spacing: .3px; }
+header p { margin: 6px 0 0; font-size: 16px; opacity: .92; }
+main { padding: 26px 40px 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+.card { border: 1px solid #d7dde8; border-radius: 10px; padding: 16px 18px 14px;
+        break-inside: avoid; background: #fbfcfe; }
+.card.wide { grid-column: 1 / -1; }
+.card h2 { margin: 0 0 10px; font-size: 19px; color: #326ce5; }
+.row { display: flex; gap: 12px; align-items: flex-start; padding: 4px 0;
+       border-bottom: 1px dotted #e1e6ef; }
+.row:last-child { border-bottom: none; }
+.row code { flex: 0 0 auto; max-width: 62%; white-space: pre-wrap; word-break: break-word; }
+.row span { font-size: 14px; line-height: 1.35; padding-top: 2px; }
+code { font-family: 'DejaVu Sans Mono', monospace; font-size: 13px; background: #eef2fa;
+       color: #1b3a7a; padding: 2px 6px; border-radius: 4px; }
+pre { background: #0f1b33; color: #e6edf9; padding: 12px 14px; border-radius: 8px;
+      font-size: 13px; line-height: 1.45; margin: 6px 0 0; white-space: pre-wrap; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; background: #eef2fa; color: #1b3a7a; padding: 6px 8px; }
+td { padding: 6px 8px; border-top: 1px solid #e1e6ef; vertical-align: top; line-height: 1.35; }
+td code { font-size: 12.5px; }
+p.note { margin: 6px 0 0; font-size: 14px; line-height: 1.4; }
+.tag { display: inline-block; font-size: 12px; background: #fff4d6; color: #7a5300;
+       padding: 2px 8px; border-radius: 10px; margin-right: 6px; }
+footer { padding: 6px 40px 18px; font-size: 12px; color: #6b7587; }
+</style></head>
+<body>
+<header><h1>Troubleshooting pods and nodes</h1><p>What the status means, and where to look first</p></header>
+<main>
+<section class="card wide"><h2>Pod status to likely cause</h2><table><tr><th>Status</th><th>Likely cause</th><th>Check first</th></tr><tr><td>Pending</td><td>No node has room, a taint blocks it, or its PVC is unbound</td><td>kubectl describe pod (Events)</td></tr><tr><td>ImagePullBackOff / ErrImagePull</td><td>Wrong image name or tag, or private registry needs a secret</td><td>describe pod; imagePullSecrets</td></tr><tr><td>CrashLoopBackOff</td><td>The container starts and exits again and again</td><td>kubectl logs &lt;pod&gt; --previous</td></tr><tr><td>CreateContainerConfigError</td><td>Referenced ConfigMap or Secret key is missing</td><td>describe pod</td></tr><tr><td>OOMKilled</td><td>Container used more memory than its limit</td><td>describe pod; raise the memory limit</td></tr><tr><td>Evicted</td><td>Node ran short of memory or disk</td><td>kubectl describe node &lt;node&gt; (Conditions)</td></tr><tr><td>Running, 0/1 READY</td><td>Readiness probe is failing</td><td>describe pod; kubectl logs</td></tr><tr><td>Node NotReady</td><td>kubelet is down, or no CNI network</td><td>systemctl status kubelet; calico-node pod</td></tr></table></section>
+<section class="card"><h2>First commands</h2><pre>kubectl get pods -A -o wide
+kubectl describe pod &lt;pod&gt; -n &lt;ns&gt;
+kubectl logs &lt;pod&gt; -n &lt;ns&gt; --previous
+kubectl get events -n &lt;ns&gt; --sort-by=.lastTimestamp</pre></section>
+<section class="card"><h2>Node problems</h2><div class="row"><code>kubectl describe node &lt;node&gt;</code><span>Conditions: MemoryPressure, DiskPressure, Ready</span></div>
+<div class="row"><code>kubectl get pods -n kube-system -o wide</code><span>Control plane and CNI pods on each node</span></div>
+<div class="row"><code>kubectl get pods -n kube-system -l k8s-app=calico-node</code><span>Calico agent per node (Calico clusters)</span></div>
+<div class="row"><code>sudo journalctl -u kubelet -f</code><span>kubelet log on the node</span></div></section>
+<section class="card"><h2>On the node itself</h2><div class="row"><code>sudo crictl ps</code><span>Running containers, as the runtime sees them</span></div>
+<div class="row"><code>sudo crictl ps -a</code><span>Include stopped containers</span></div>
+<div class="row"><code>sudo crictl logs &lt;id&gt;</code><span>Container log from the runtime</span></div>
+<div class="row"><code>sudo crictl pods</code><span>Pod sandboxes on this node</span></div></section>
+<section class="card"><h2>Reading the Events</h2><div class="row"><code>Warning FailedScheduling</code><span>Scheduler found no suitable node. Read the message for why</span></div>
+<div class="row"><code>Warning BackOff</code><span>Container keeps crashing. Check logs --previous</span></div>
+<div class="row"><code>Warning Unhealthy</code><span>A probe failed. Check the probe path and port</span></div></section>
+</main>
+<footer>Kubernetes-Learning cheat sheets · kubectl commands assume your context points at the right cluster</footer>
+</body></html>

@@ -1,0 +1,63 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Services and networking</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #ffffff; font-family: 'DejaVu Sans', Arial, sans-serif;
+       color: #1d2330; width: 1600px; }
+header { background: #326ce5; color: #fff; padding: 26px 40px 22px; }
+header h1 { margin: 0; font-size: 36px; letter-spacing: .3px; }
+header p { margin: 6px 0 0; font-size: 16px; opacity: .92; }
+main { padding: 26px 40px 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+.card { border: 1px solid #d7dde8; border-radius: 10px; padding: 16px 18px 14px;
+        break-inside: avoid; background: #fbfcfe; }
+.card.wide { grid-column: 1 / -1; }
+.card h2 { margin: 0 0 10px; font-size: 19px; color: #326ce5; }
+.row { display: flex; gap: 12px; align-items: flex-start; padding: 4px 0;
+       border-bottom: 1px dotted #e1e6ef; }
+.row:last-child { border-bottom: none; }
+.row code { flex: 0 0 auto; max-width: 62%; white-space: pre-wrap; word-break: break-word; }
+.row span { font-size: 14px; line-height: 1.35; padding-top: 2px; }
+code { font-family: 'DejaVu Sans Mono', monospace; font-size: 13px; background: #eef2fa;
+       color: #1b3a7a; padding: 2px 6px; border-radius: 4px; }
+pre { background: #0f1b33; color: #e6edf9; padding: 12px 14px; border-radius: 8px;
+      font-size: 13px; line-height: 1.45; margin: 6px 0 0; white-space: pre-wrap; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; background: #eef2fa; color: #1b3a7a; padding: 6px 8px; }
+td { padding: 6px 8px; border-top: 1px solid #e1e6ef; vertical-align: top; line-height: 1.35; }
+td code { font-size: 12.5px; }
+p.note { margin: 6px 0 0; font-size: 14px; line-height: 1.4; }
+.tag { display: inline-block; font-size: 12px; background: #fff4d6; color: #7a5300;
+       padding: 2px 8px; border-radius: 10px; margin-right: 6px; }
+footer { padding: 6px 40px 18px; font-size: 12px; color: #6b7587; }
+</style></head>
+<body>
+<header><h1>Services and networking</h1><p>How pods find each other and how traffic gets in</p></header>
+<main>
+<section class="card wide"><h2>Service types</h2><table><tr><th>Type</th><th>Reachable from</th><th>Use it for</th></tr><tr><td>ClusterIP (default)</td><td>Inside the cluster only</td><td>Pod-to-pod traffic</td></tr><tr><td>NodePort</td><td>&lt;node-ip&gt;:30000-32767</td><td>Quick external access for labs</td></tr><tr><td>LoadBalancer</td><td>External IP from a cloud LB</td><td>Public services on AWS, Azure, GCP</td></tr><tr><td>ExternalName</td><td>DNS alias to an outside name</td><td>Pointing at an external database</td></tr><tr><td>Headless (clusterIP: None)</td><td>DNS returns pod IPs directly</td><td>StatefulSets, client-side balancing</td></tr></table></section>
+<section class="card"><h2>Service (manifest)</h2><pre>apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  type: NodePort
+  selector: {app: web}     # matches pod labels
+  ports:
+  - port: 80               # Service port
+    targetPort: 80         # container port
+    nodePort: 30080        # optional, NodePort only</pre></section>
+<section class="card"><h2>DNS names</h2><div class="row"><code>web</code><span>Same namespace: resolves to the Service</span></div>
+<div class="row"><code>web.&lt;ns&gt;</code><span>Another namespace</span></div>
+<div class="row"><code>web.&lt;ns&gt;.svc.cluster.local</code><span>Full name</span></div>
+<div class="row"><code>&lt;pod-ip-dashes&gt;.&lt;ns&gt;.pod.cluster.local</code><span>Pod DNS record (A record from the IP)</span></div></section>
+<section class="card"><h2>Check a Service</h2><div class="row"><code>kubectl get svc -A</code><span>All Services and their ports</span></div>
+<div class="row"><code>kubectl get endpoints web</code><span>Pod IPs behind the Service (empty = selector mismatch)</span></div>
+<div class="row"><code>kubectl describe svc web</code><span>Selector, ports and endpoints</span></div>
+<div class="row"><code>kubectl port-forward svc/web 8080:80</code><span>Test without exposing the Service</span></div></section>
+<section class="card"><h2>Test from inside the cluster</h2><pre>kubectl run tmp --rm -it --image=busybox:1.36 -- nslookup web
+kubectl run tmp --rm -it --image=busybox:1.36 -- wget -qO- http://web</pre></section>
+<section class="card"><h2>Ingress and NetworkPolicy</h2><div class="row"><code>Ingress</code><span>HTTP routing by host and path to a Service. Needs an ingress controller</span></div>
+<div class="row"><code>NetworkPolicy</code><span>Allow or block pod traffic. Needs a CNI that enforces it (Calico does, Flannel does not)</span></div></section>
+<section class="card"><h2>kubeadm ports to know</h2><table><tr><th>Port</th><th>Used by</th></tr><tr><td>6443</td><td>kube-apiserver</td></tr><tr><td>2379-2380</td><td>etcd</td></tr><tr><td>10250</td><td>kubelet API</td></tr><tr><td>10257 / 10259</td><td>controller-manager / scheduler</td></tr><tr><td>30000-32767</td><td>NodePort range</td></tr></table></section>
+</main>
+<footer>Kubernetes-Learning cheat sheets · kubectl commands assume your context points at the right cluster</footer>
+</body></html>

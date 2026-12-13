@@ -1,0 +1,75 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>kubectl essentials</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #ffffff; font-family: 'DejaVu Sans', Arial, sans-serif;
+       color: #1d2330; width: 1600px; }
+header { background: #326ce5; color: #fff; padding: 26px 40px 22px; }
+header h1 { margin: 0; font-size: 36px; letter-spacing: .3px; }
+header p { margin: 6px 0 0; font-size: 16px; opacity: .92; }
+main { padding: 26px 40px 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+.card { border: 1px solid #d7dde8; border-radius: 10px; padding: 16px 18px 14px;
+        break-inside: avoid; background: #fbfcfe; }
+.card.wide { grid-column: 1 / -1; }
+.card h2 { margin: 0 0 10px; font-size: 19px; color: #326ce5; }
+.row { display: flex; gap: 12px; align-items: flex-start; padding: 4px 0;
+       border-bottom: 1px dotted #e1e6ef; }
+.row:last-child { border-bottom: none; }
+.row code { flex: 0 0 auto; max-width: 62%; white-space: pre-wrap; word-break: break-word; }
+.row span { font-size: 14px; line-height: 1.35; padding-top: 2px; }
+code { font-family: 'DejaVu Sans Mono', monospace; font-size: 13px; background: #eef2fa;
+       color: #1b3a7a; padding: 2px 6px; border-radius: 4px; }
+pre { background: #0f1b33; color: #e6edf9; padding: 12px 14px; border-radius: 8px;
+      font-size: 13px; line-height: 1.45; margin: 6px 0 0; white-space: pre-wrap; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; background: #eef2fa; color: #1b3a7a; padding: 6px 8px; }
+td { padding: 6px 8px; border-top: 1px solid #e1e6ef; vertical-align: top; line-height: 1.35; }
+td code { font-size: 12.5px; }
+p.note { margin: 6px 0 0; font-size: 14px; line-height: 1.4; }
+.tag { display: inline-block; font-size: 12px; background: #fff4d6; color: #7a5300;
+       padding: 2px 8px; border-radius: 10px; margin-right: 6px; }
+footer { padding: 6px 40px 18px; font-size: 12px; color: #6b7587; }
+</style></head>
+<body>
+<header><h1>kubectl essentials</h1><p>The commands you use every day</p></header>
+<main>
+<section class="card"><h2>Read and list</h2><div class="row"><code>kubectl get pods -A -o wide</code><span>Pods in all namespaces, with node and IP</span></div>
+<div class="row"><code>kubectl get deploy,svc,ds -n &lt;ns&gt;</code><span>Several resource types in one namespace</span></div>
+<div class="row"><code>kubectl get all -n &lt;ns&gt;</code><span>Common workload and service objects</span></div>
+<div class="row"><code>kubectl get nodes -o wide</code><span>Nodes with status, IP and OS</span></div>
+<div class="row"><code>kubectl get pods -l app=web --show-labels</code><span>Filter by label and show labels</span></div></section>
+<section class="card"><h2>Describe, logs, exec</h2><div class="row"><code>kubectl describe pod &lt;pod&gt;</code><span>Spec, state and Events (start here when broken)</span></div>
+<div class="row"><code>kubectl logs &lt;pod&gt; -c &lt;container&gt;</code><span>Logs; -c needed for multi-container pods</span></div>
+<div class="row"><code>kubectl logs &lt;pod&gt; --previous</code><span>Logs of the last crashed container</span></div>
+<div class="row"><code>kubectl logs -f &lt;pod&gt;</code><span>Follow logs live</span></div>
+<div class="row"><code>kubectl exec -it &lt;pod&gt; -- sh</code><span>Shell inside a container</span></div></section>
+<section class="card"><h2>Create and change</h2><div class="row"><code>kubectl create deploy web --image=nginx --replicas=2</code><span>Create a Deployment</span></div>
+<div class="row"><code>kubectl run nginx --image=nginx</code><span>Run a single pod</span></div>
+<div class="row"><code>kubectl expose deploy web --port=80 --type=NodePort</code><span>Create a Service for a Deployment</span></div>
+<div class="row"><code>kubectl scale deploy web --replicas=3</code><span>Change replica count</span></div>
+<div class="row"><code>kubectl set image deploy/web web=nginx:1.27</code><span>Change the image (triggers a rollout)</span></div>
+<div class="row"><code>kubectl edit deploy web</code><span>Edit the live object in your editor</span></div></section>
+<section class="card"><h2>Apply, delete, port-forward</h2><div class="row"><code>kubectl apply -f app.yaml</code><span>Create or update from a file (declarative)</span></div>
+<div class="row"><code>kubectl apply -f ./manifests/</code><span>Apply every file in a folder</span></div>
+<div class="row"><code>kubectl delete -f app.yaml</code><span>Delete the objects in a file</span></div>
+<div class="row"><code>kubectl port-forward svc/web 8080:80</code><span>Reach a Service at localhost:8080</span></div>
+<div class="row"><code>kubectl top pods</code><span>CPU and memory (needs metrics-server)</span></div></section>
+<section class="card"><h2>Generate YAML without creating anything</h2><div class="row"><code>kubectl create deploy web --image=nginx --dry-run=client -o yaml</code><span>Print a Deployment manifest</span></div>
+<div class="row"><code>kubectl run p --image=busybox --dry-run=client -o yaml</code><span>Print a Pod manifest</span></div>
+<div class="row"><code>kubectl explain pod.spec.containers</code><span>Built-in field documentation</span></div>
+<div class="row"><code>kubectl api-resources</code><span>Every resource type and its short name</span></div></section>
+<section class="card"><h2>Output formats</h2><div class="row"><code>-o wide</code><span>Extra columns (node, IP)</span></div>
+<div class="row"><code>-o yaml  /  -o json</code><span>Full object</span></div>
+<div class="row"><code>-o jsonpath='{.items[*].metadata.name}'</code><span>Pick one field</span></div>
+<div class="row"><code>-o custom-columns=NAME:.metadata.name,NODE:.spec.nodeName</code><span>Your own columns</span></div>
+<div class="row"><code>--field-selector status.phase=Running</code><span>Filter by a field value</span></div></section>
+<section class="card"><h2>Rollouts</h2><div class="row"><code>kubectl rollout status deploy/web</code><span>Wait for a rollout to finish</span></div>
+<div class="row"><code>kubectl rollout history deploy/web</code><span>Past revisions</span></div>
+<div class="row"><code>kubectl rollout undo deploy/web</code><span>Roll back to the previous revision</span></div></section>
+<section class="card"><h2>Short names</h2><table><tr><th>Short</th><th>Resource</th><th>Short</th><th>Resource</th></tr><tr><td>po</td><td>pods</td><td>ns</td><td>namespaces</td></tr><tr><td>deploy</td><td>deployments</td><td>no</td><td>nodes</td></tr><tr><td>rs</td><td>replicasets</td><td>cm</td><td>configmaps</td></tr><tr><td>ds</td><td>daemonsets</td><td>pv / pvc</td><td>volumes / claims</td></tr><tr><td>sts</td><td>statefulsets</td><td>sa</td><td>serviceaccounts</td></tr><tr><td>svc</td><td>services</td><td>ing</td><td>ingresses</td></tr></table></section>
+<section class="card"><h2>Shell setup</h2><pre>source &lt;(kubectl completion bash)
+alias k=kubectl
+complete -o default -F __start_kubectl k</pre></section>
+</main>
+<footer>Kubernetes-Learning cheat sheets · kubectl commands assume your context points at the right cluster</footer>
+</body></html>
