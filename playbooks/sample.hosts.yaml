@@ -1,0 +1,30 @@
+---
+all:
+  children:
+    linux:
+      children:
+        redhat:
+          hosts:
+            # pg-pub2:
+            # pg-sub2:
+        debian:
+          hosts:
+            # ansible-ubuntu-server:
+            # ansible-git-01:
+    container:
+      children:
+        redhat:
+          hosts:
+            # doc-pg1
+        debian:
+          hosts:
+            # doc-pg2
+
+  vars:
+    ansible_ssh_common_args: '-o StrictHostKeyChecking=no'
+
+# Discover python path
+  # ansible rhel -i hosts.yml -m command -a "which python3"
+# ansible-inventory -i hosts.yml --list
+# ansible-inventory -i hosts.yml --graph
+# ansible all -i hosts.yml -m setup -a 'filter=ansible_os_family'

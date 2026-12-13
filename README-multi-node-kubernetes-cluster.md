@@ -202,6 +202,27 @@ sudo kubeadm token create --print-join-command
   - **`kubectl config --kubeconfig=~/.kube/config set-credentials anna --client-certificate=anna.crt --client-key=anna.key`**
 - After defining all, use **`kubectl set-context devcluster --cluster=devcluster --namespace=devspace --user=anna`** to define the new context
 
+
+## Optional: Metrics Server (kubectl top)
+
+kubeadm does not install metrics-server, so `kubectl top nodes` fails with `Metrics API not available`. Install it only if you need CPU and memory usage from `kubectl top` or the Headlamp graphs.
+
+```bash
+# Run on KubeControl
+kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
+
+# Lab only: the kubelet certificates do not cover the host-only addresses, so skip TLS verification for kubelet scrapes
+kubectl -n kube-system patch deployment metrics-server --type=json \
+  -p '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
+
+kubectl -n kube-system rollout status deployment/metrics-server
+kubectl top nodes
+kubectl top pods -A
+```
+
+- `--kubelet-insecure-tls` turns off certificate verification for metrics collection. Do not use it on a production cluster.
+- If `kubectl top` still fails after a minute or two, check `kubectl -n kube-system logs deploy/metrics-server` for errors.
+
 ## Headlamp (Docker)
 
 See [headlamp-docker/README.md](headlamp-docker/README.md) for deploying Headlamp with Docker.
@@ -228,50 +249,7 @@ kubectl delete deploy first-nginx
 
 ```
 
-## Taints and Tolerations
 
-A **taint** is set on a node and keeps pods away from it. A **toleration** is set on a pod and allows it to run on a node with a matching taint.
-
-### Taints (on nodes)
-
-```
-key=value:effect
-```
-
-| Effect | Meaning |
-|---|---|
-| `NoSchedule` | New pods without a matching toleration are not scheduled on the node |
-| `PreferNoSchedule` | The scheduler tries to avoid the node, but does not guarantee it |
-| `NoExecute` | Running pods without a matching toleration are evicted |
-
-Check taints on the nodes:
-
-```bash
-kubectl get nodes -o custom-columns=NAME:.metadata.name,TAINTS:.spec.taints
-```
-
-kubeadm puts this taint on the control-plane node only:
-
-```
-node-role.kubernetes.io/control-plane:NoSchedule
-```
-
-Worker nodes have no taints (`Taints: <none>`), so any pod can run on them.
-
-### Tolerations (on pods)
-
-```yaml
-spec:
-  tolerations:
-  - key: node-role.kubernetes.io/control-plane
-    operator: Exists          # match the key, ignore the value
-    effect: NoSchedule
-  - operator: Exists          # empty key with Exists tolerates every taint
-```
-
-- `operator: Equal` (default) also requires a matching `value`.
-- `operator: Exists` matches the key and ignores the value.
-- `tolerationSeconds` applies only to `NoExecute`. It sets how long a pod stays before eviction.
 
 ### Why it matters for DaemonSets
 
@@ -290,78 +268,8 @@ kubectl taint nodes kubecontrol key=value:NoSchedule  # add a taint
 kubectl taint nodes kubecontrol key:NoSchedule-        # remove it (note the trailing -)
 ```
 
-## Kubernetes DaemonSets
 
-A **DaemonSet** is a resource that starts one application instance on each cluster node. Used for running agents.
 
-```bash
-# get DaemonSets from all namespace
-kubectl get ds -A
-
-# inspect a daemon set
-kubectl get ds -n kube-system kube-proxy -o yaml | less
-
-# create a daemon set yaml file for nginx
-kubectl create deploy nginx-daemon --image=nginx --dry-run=client -o  yaml > nginx-daemon.yml
-
-  # modify it to a DaemonSet
-sed -i.$(date +%Y%m%d_%H%M%S).bak \
-  -e 's/Deployment/DaemonSet/' \
-  -e 's/replicas/# replicas/' \
-  -e 's/strategy/# strategy/' \
-  nginx-daemon.yaml
-
-kubectl apply -f nginx-daemon.yaml
-kubectl get ds
-
-  :<<'OUTPUT_BLOCK'
-    NAME           DESIRED   CURRENT   READY   UP-TO-DATE   AVAILABLE   NODE SELECTOR   AGE
-    nginx-daemon   2         2         2       2            2           <none>          11s
-OUTPUT_BLOCK
-
-kubectl get pods -o wide
-
-```
-
-## Using StatefulSets
-
-### **Stateful** vs **Stateless**
-
-- A **stateless** application is an application that does not store any session data
-- Redirecting traffic in a stateless application is easy, the traffic can just be directed to another Pod instance
-- A **stateful** application saves session data to persistent storage
-- Databases are an example of stateful applications
-- Even if stateful applications can be started by a Deployment, it's better to start it in a StatefulSet.
-
-### Attributes of **StatefulSets**
-
-A **StatefulSet** offers features that are needed by stateful applications.
-
-- It provides guarantees about ordering and uniqueness of Pods
-- It maintains a sticky identifier for each of the Pods it creates
-- Pods in a StatefulSet are not interchangeable: each Pod has a persistent identifier that it maintains while being rescheduled
-- The unique Pod identifiers make it easier to match existing volumes to replaced Pods
-
-### When to Use a **StatefulSet**
-
-- StatefulSet is used for applications that require one or more of the following:
-  - Stable and unique network identifier
-  - Stable persistent storage
-  - Ordered, graceful deployment and scaling
-  - Ordered and automated rolling update
-- If none of these is needed, Deployment should be used
-
-### **StatefulSet** considerations
-
-- Storage must be automatically provisioned by a persistent volume provisioner. Pre-provisioning is challenging, as volumes need to be dynamically added when new Pods are scheduled.
-- When a StatefulSet is deleted, associated volumes will not be deleted
-- A headless Service resource must be created in order to manage the network identity of Pods
-- Pods are not guaranteed to be stopped while deleting a StatefulSet, and it is recommended to scale down to zero Pods before deleting the StatefulSet
-
-```bash
-# get sample script from internet
-curl -L -o ./nginx-stateful.yaml https://github.com/sandervanvugt/cka/blob/master/statefuldemo.yaml?raw=true
-```
 
 
 

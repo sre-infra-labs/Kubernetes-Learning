@@ -1,0 +1,32 @@
+---
+all:
+  children:
+    linux:
+      children:
+        redhat:
+          hosts:
+            # pg-pub2:
+            # pg-sub2:
+        debian:
+          children:
+            kube_control:
+              hosts:
+                kubecontrol:
+                  ip: 192.168.100.57
+            kube_worker:
+              hosts:
+                kubeworker1:
+                  ip: 192.168.100.58
+                kubeworker2:
+                  ip: 192.168.100.59
+
+  vars:
+    ansible_ssh_common_args: '-o StrictHostKeyChecking=no'
+    ansible_python_interpreter: /usr/bin/python3
+
+# Discover python path
+  # ansible rhel -i hosts.yml -m command -a "which python3"
+# ansible-inventory -i hosts.yml --list
+# ansible-inventory -i hosts.yml --graph
+# ansible all -i hosts.yml -m setup -a 'filter=ansible_os_family'
+# ansible all -i hosts-kube-cluster.yaml -m command -a "echo \"Logged in on host [$(hostname)] as user [$(whoami)].\""

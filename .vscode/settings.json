@@ -1,0 +1,8 @@
+{
+  // Inventory files are plain YAML mappings, not playbooks (lists of plays).
+  // Without this, the Ansible extension validates them as playbooks and underlines every line.
+  "files.associations": {
+    "**/playbooks/hosts-*.yaml": "yaml",
+    "**/playbooks/*inventory*.yaml": "yaml"
+  }
+}
