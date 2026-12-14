@@ -68,13 +68,9 @@ Run these commands from the `headlamp-docker/` folder. The folder name must be `
    docker compose up -d
    ```
 
-7. **(Only if you use minikube) Connect the container to the `minikube` network.**
+7. **(Only if you use minikube) Start minikube before `docker compose up`.**
 
-   ```bash
-   docker network connect minikube headlamp
-   ```
-
-   minikube runs on its own Docker network. Its API at `192.168.49.2:8443` cannot be reached from `lab-network`. This connection is lost whenever the container is recreated. See [Minikube notes](#minikube-notes).
+   `compose.yml` attaches the container to the `minikube` Docker network, so nothing else is needed. That network exists only while minikube runs. If `docker compose up` fails with `network minikube not found`, run `minikube start` first. See [Minikube notes](#minikube-notes).
 
 8. **Open Headlamp** at `http://<ryzen9-lan-ip>:4466`. Use your `HEADLAMP_PORT` if you changed it. Every cluster from `merged.yaml` should appear.
 
@@ -107,9 +103,9 @@ Each cluster needs a unique context name. Two clusters with the same name, such 
 ## Minikube notes
 
 - minikube's network is `minikube` (`192.168.49.0/24`). Its API is at `192.168.49.2:8443`.
-- The connection from step 7 is not in `compose.yml`. Run `docker network connect minikube headlamp` again after `docker compose down`, after `docker compose up -d` recreates the container, or after any reboot that recreates it.
-- If minikube is stopped, its cluster is unavailable in Headlamp until you run `minikube start`.
-- If you run `minikube delete` and then `minikube start`, the IP address and certificates can change. Repeat steps 5 and 6, then step 7.
+- `compose.yml` attaches Headlamp to the `minikube` network on every `docker compose up`, so the connection survives restarts and recreates. To attach a container that was started another way, run `docker network connect minikube headlamp`.
+- If minikube is stopped, its network is removed and its cluster is unavailable in Headlamp. Run `minikube start`, then `docker compose up -d`.
+- If you run `minikube delete` and then `minikube start`, the IP address and certificates can change. Repeat steps 5 and 6.
 
 ## Troubleshooting
 

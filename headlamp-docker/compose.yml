@@ -22,6 +22,9 @@ services:
     restart: ${RESTART_POLICY:-unless-stopped}
     networks:
       - lab-network
+      # minikube's own Docker network. Attached here so it survives container
+      # recreation. Requires minikube to be running (the network exists only then).
+      - minikube
     ports:
       - "${HEADLAMP_BIND:-0.0.0.0}:${HEADLAMP_PORT:-4466}:${HEADLAMP_PORT:-4466}"
     command:
@@ -36,6 +39,8 @@ services:
 
 networks:
   lab-network:
+    external: true
+  minikube:
     external: true
 
 volumes:
