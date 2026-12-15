@@ -85,6 +85,12 @@ Run these commands from the `headlamp-docker/` folder. The folder name must be `
 
    # Check minikube from its network (only if you use it)
    docker run --rm --network minikube curlimages/curl -sk https://192.168.49.2:8443/version
+
+   # Check network/ip for each container
+   docker network inspect minikube lab-network --format '{{.Name}}:{{"\n"}}{{range .Containers}}  {{.Name}}  {{.IPv4Address}}{{"\n"}}{{end}}'
+
+   # Check network/ip for a single container
+   docker inspect headlamp --format '{{range $net, $conf := .NetworkSettings.Networks}}{{$net}}  {{$conf.IPAddress}}{{"\n"}}{{end}}'
    ```
 
    Each API check should return the Kubernetes version as JSON.

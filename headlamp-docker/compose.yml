@@ -21,10 +21,14 @@ services:
       - HOME=/data   # uid 1000 has no home directory in the image; keep Headlamp's config in the volume
     restart: ${RESTART_POLICY:-unless-stopped}
     networks:
-      - lab-network
+      lab-network:
       # minikube's own Docker network. Attached here so it survives container
       # recreation. Requires minikube to be running (the network exists only then).
-      - minikube
+      # Pinned to .5. Minikube's node is pinned to .3 with `minikube start --static-ip 192.168.49.3`.
+      # Without the pin, headlamp can take minikube's address while minikube is down,
+      # and minikube then fails to start with "Address already in use".
+      minikube:
+        ipv4_address: 192.168.49.5
     ports:
       - "${HEADLAMP_BIND:-0.0.0.0}:${HEADLAMP_PORT:-4466}:${HEADLAMP_PORT:-4466}"
     command:
