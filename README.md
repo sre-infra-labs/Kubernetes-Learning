@@ -9,5 +9,13 @@ This repo contains my learning nodes on Kubernetes.
 
 ## [Setup multi node kubernetes cluster using kvm vms](./README-multi-node-kubernetes-cluster.md)
 
-
+# Get all running containers with context, container details, networks attached
+```bash
+{
+  printf "CONTEXT\tID\tNAMES\tIMAGE\tSTATUS\tNETWORKS\n"
+  for ctx in $(docker context ls -q); do
+    docker --context "$ctx" ps -a --format "$ctx\t{{.ID}}\t{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Networks}}"
+  done
+} | column -t -s $'\t'
+```
 
