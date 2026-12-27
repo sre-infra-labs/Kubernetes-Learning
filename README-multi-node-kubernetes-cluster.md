@@ -1,6 +1,82 @@
 # Kubernetes-Learning
 I share my Kubernetes related learnings
 
+## Summary
+
+This guide builds a 3-node kubeadm cluster: one control plane node (*KubeControl*) and two workers (*KubeWorker1*, *KubeWorker2*). It covers these components:
+
+**Every node (control plane and workers)**
+- `kubelet`: starts and manages Pods; its API listens on port 10250. On the control plane it also runs the static pods below.
+- `containerd`: the container runtime (CRI)
+- Calico `calico-node` DaemonSet: pod networking, BGP on port 179, IP-in-IP tunnel
+- `kube-proxy` DaemonSet: programs Service routing rules on each node
+
+**Control plane (KubeControl): static pods**
+`kubeadm init` writes these pod manifests to `/etc/kubernetes/manifests/`. The kubelet on KubeControl runs them directly, without the API server scheduling them. Their mirror pods appear in `kubectl get pods -n kube-system` with the node name as a suffix.
+- `etcd`: the cluster's key-value store; holds all cluster state. Client port 2379, peer port 2380.
+- `kube-apiserver`: the Kubernetes API, advertised on `192.168.100.57:6443`. The only component that talks to etcd.
+- `kube-scheduler`: assigns unscheduled Pods to a node. Port 10259.
+- `kube-controller-manager`: runs the control loops (Node, ReplicaSet, Deployment and others) that reconcile desired and actual state. Port 10257.
+
+**Control plane add-ons (not static pods)**
+- CoreDNS: a Deployment in `kube-system` that provides cluster DNS.
+- metrics-server (optional): a Deployment that provides `kubectl top` data.
+- `kubectl` with `/etc/kubernetes/admin.conf`: admin access to the API.
+- `kubeadm init`: bootstraps the control plane and generates the manifests above.
+
+**Worker nodes (KubeWorker1, KubeWorker2)**
+- `kubeadm join`: registers the worker with the API server. No control plane static pods run here.
+- `kubelet`, `containerd`, `kube-proxy`, and `calico-node` as listed above.
+
+```mermaid
+flowchart TB
+  user["kubectl / Headlamp<br/>(admin.conf)"]
+
+  subgraph CP["KubeControl 192.168.100.57 (control plane)"]
+    direction TB
+    api["kube-apiserver<br/>:6443"]
+    etcd[("etcd<br/>:2379 / :2380")]
+    sched["kube-scheduler<br/>:10259"]
+    cm["kube-controller-manager<br/>:10257"]
+    kcp["kubelet :10250<br/>runs static pods from<br/>'/etc/kubernetes/manifests'"]
+    dns["CoreDNS (Deployment)"]
+    mscp["metrics-server (optional)"]
+    calicocp["containerd + calico-node + kube-proxy"]
+    kcp -.->|starts| api
+    kcp -.->|starts| etcd
+    kcp -.->|starts| sched
+    kcp -.->|starts| cm
+  end
+
+  subgraph W1["KubeWorker1 192.168.100.58"]
+    direction TB
+    k1["kubelet :10250"]
+    r1["containerd + calico-node + kube-proxy"]
+  end
+
+  subgraph W2["KubeWorker2 192.168.100.59"]
+    direction TB
+    k2["kubelet :10250"]
+    r2["containerd + calico-node + kube-proxy"]
+  end
+
+  user -->|"HTTPS :6443"| api
+  api <-->|"read / write cluster state"| etcd
+  sched -->|"watch unscheduled Pods, bind to node"| api
+  cm -->|"watch and reconcile objects"| api
+  dns -.->|"via Service"| api
+  mscp -.->|"via Service"| api
+  k1 -->|"register, watch Pods, report status"| api
+  k2 -->|"register, watch Pods, report status"| api
+  api -->|"kubelet API :10250 (logs, exec)"| k1
+  api -->|"kubelet API :10250 (logs, exec)"| k2
+  k1 <-->|"BGP :179 / IP-in-IP"| k2
+  calicocp <-->|"BGP :179 / IP-in-IP"| r1
+  calicocp <-->|"BGP :179 / IP-in-IP"| r2
+```
+
+The ports above are the kubeadm defaults. The guide does not change them.
+
 # Install Kubernetes Cluster
 
 This file contains instructions to setup a 3-node kubernetes cluster using below KVM vms.
